@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 type OHLC = { time: number; open: number; high: number; low: number; close: number; volume: number };
@@ -95,25 +95,20 @@ function macd(values: number[], fast = 12, slow = 26, signal = 9) {
 }
 
 function findSwings(ohlc: OHLC[], lookback = 3) {
-  const highs: number[] = [];
-  const lows: number[] = [];
-  for (let i = lookback; i < ohlc.length - lookback; i++) {
-    const isHigh = ohlc.slice(i - lookback, i + lookback + 1).every((d, idx, arr) => {
-      const mid = lookback;
-      return idx === mid ? true : d.high <= arr[mid].high;
-    });
-    const isLow = ohlc.slice(i - lookback, i + lookback + 1).every((d, idx, arr) => {
-      const mid = lookback;
-      return idx === mid ? true : d.low >= arr[mid].low;
-    });
-    if (isHigh) highs.push(i);
-    if (isLow) lows.push(i);
-  }
-  return { highs, lows };
+  const swings = ohlc.map((bar, i) => {
+    const h = Number(bar.high), l = Number(bar.low);
+    const prevs = ohlc.slice(Math.max(0, i - lookback), i);
+    const nexts = ohlc.slice(i + 1, Math.min(ohlc.length, i + 1 + lookback));
+    const isHigh = prevs.every(p => h >= Number(p.high)) && nexts.every(n => h >= Number(n.high));
+    const isLow = prevs.every(p => l <= Number(p.low)) && nexts.every(n => l <= Number(n.low));
+    return { index: i, isHigh, isLow, high: h, low: l };
+  });
+  return swings;
 }
 
 export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
   const [data, setData] = useState<OHLC[]>([]);
+  const [chartPatterns, setChartPatterns] = useState<any>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,6 +117,13 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
   const [showBB, setShowBB] = useState(true);
   const [showSwing, setShowSwing] = useState(true);
   const [showRSI, setShowRSI] = useState(true);
+  const [showBullBearFlags, setShowBullBearFlags] = useState(true);
+  const [showTriangles, setShowTriangles] = useState(true);
+  const [showChannels, setShowChannels] = useState(true);
+  const [showDoubleTopsBottoms, setShowDoubleTopsBottoms] = useState(true);
+  const [showTripleTopsBottoms, setShowTripleTopsBottoms] = useState(true);
+  const [showRectangles, setShowRectangles] = useState(true);
+  const [showHeadShoulders, setShowHeadShoulders] = useState(true);
   const [emaFast, setEmaFast] = useState(20);
   const [emaSlow, setEmaSlow] = useState(50);
   const [bbPeriod, setBbPeriod] = useState(20);
@@ -130,6 +132,10 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
   const [macdFast, setMacdFast] = useState(12);
   const [macdSlow, setMacdSlow] = useState(26);
   const [macdSignal, setMacdSignal] = useState(9);
+
+  // Copy image state and ref
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
   // URL sync
   const router = useRouter();
@@ -151,6 +157,13 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
     setShowBB(paramToBool(searchParams.get("showBB"), true));
     setShowSwing(paramToBool(searchParams.get("showSwing"), true));
     setShowRSI(paramToBool(searchParams.get("showRSI"), true));
+    setShowBullBearFlags(paramToBool(searchParams.get("showBullBearFlags"), true));
+    setShowTriangles(paramToBool(searchParams.get("showTriangles"), true));
+    setShowChannels(paramToBool(searchParams.get("showChannels"), true));
+    setShowDoubleTopsBottoms(paramToBool(searchParams.get("showDoubleTopsBottoms"), true));
+    setShowTripleTopsBottoms(paramToBool(searchParams.get("showTripleTopsBottoms"), true));
+    setShowRectangles(paramToBool(searchParams.get("showRectangles"), true));
+    setShowHeadShoulders(paramToBool(searchParams.get("showHeadShoulders"), true));
     setEmaFast(paramToNum(searchParams.get("emaFast"), 20));
     setEmaSlow(paramToNum(searchParams.get("emaSlow"), 50));
     setBbPeriod(paramToNum(searchParams.get("bbPeriod"), 20));
@@ -170,7 +183,10 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
         const res = await fetch(`/api/ta/analyze?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}`, { cache: 'no-store' });
         const json = await res.json();
         if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
-        if (!aborted) setData(json?.ohlc || []);
+        if (!aborted) {
+          setData(json?.ohlc || []);
+          setChartPatterns(json?.chartPatterns || {});
+        }
       } catch (e: any) {
         if (!aborted) setError(e?.message || 'Fetch error');
       } finally {
@@ -275,7 +291,88 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
 
         <label className="inline-flex items-center gap-1 ml-2"><input type="checkbox" checked={showSwing} onChange={(e)=>{setShowSwing(e.target.checked); router.replace(buildUrl({ showSwing: e.target.checked }));}} /> <span className="text-gray-300">Swing</span></label>
       </div>
-      <svg width={width} height={height} className="min-w-[1000px]">
+
+      {/* Pattern toggles */}
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
+        <span className="text-gray-400">Patterns:</span>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={showBullBearFlags} onChange={(e)=>{setShowBullBearFlags(e.target.checked); router.replace(buildUrl({ showBullBearFlags: e.target.checked }));}} /> <span className="text-gray-300">Bull/Bear Flag</span></label>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={showTriangles} onChange={(e)=>{setShowTriangles(e.target.checked); router.replace(buildUrl({ showTriangles: e.target.checked }));}} /> <span className="text-gray-300">Triangle</span></label>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={showChannels} onChange={(e)=>{setShowChannels(e.target.checked); router.replace(buildUrl({ showChannels: e.target.checked }));}} /> <span className="text-gray-300">Channel</span></label>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={showDoubleTopsBottoms} onChange={(e)=>{setShowDoubleTopsBottoms(e.target.checked); router.replace(buildUrl({ showDoubleTopsBottoms: e.target.checked }));}} /> <span className="text-gray-300">Double Top/Bottom</span></label>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={showTripleTopsBottoms} onChange={(e)=>{setShowTripleTopsBottoms(e.target.checked); router.replace(buildUrl({ showTripleTopsBottoms: e.target.checked }));}} /> <span className="text-gray-300">Triple Top/Bottom</span></label>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={showRectangles} onChange={(e)=>{setShowRectangles(e.target.checked); router.replace(buildUrl({ showRectangles: e.target.checked }));}} /> <span className="text-gray-300">Rectangle</span></label>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={showHeadShoulders} onChange={(e)=>{setShowHeadShoulders(e.target.checked); router.replace(buildUrl({ showHeadShoulders: e.target.checked }));}} /> <span className="text-gray-300">Head & Shoulders</span></label>
+      </div>
+
+      {/* Copy chart button on a new line */}
+
+      {/* Copy chart button on a new line */}
+      <div className="mb-2 flex items-center gap-3 text-xs">
+        <button
+          type="button"
+          onClick={async () => {
+            setCopyStatus(null);
+            const svgEl = svgRef.current;
+            if (!svgEl) { setCopyStatus("Chart not found to copy"); return; }
+            try {
+              // Serialize SVG
+              const serializer = new XMLSerializer();
+              const clone = svgEl.cloneNode(true) as SVGSVGElement;
+              if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+              const svgString = serializer.serializeToString(clone);
+              const dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgString);
+
+              // Convert to PNG via Canvas for broader clipboard support
+              const img = new Image();
+              img.onload = () => {
+                const canvas = document.createElement("canvas");
+                canvas.width = svgEl.width.baseVal.value;
+                canvas.height = svgEl.height.baseVal.value;
+                const ctx = canvas.getContext("2d");
+                if (!ctx) { setCopyStatus("Canvas unavailable"); return; }
+                ctx.drawImage(img, 0, 0);
+                canvas.toBlob(async (blob) => {
+                  if (!blob) { setCopyStatus("PNG creation failed"); return; }
+                  try {
+                    if (navigator.clipboard && (navigator.clipboard as any).write) {
+                      await (navigator.clipboard as any).write([
+                        new (window as any).ClipboardItem({ "image/png": blob })
+                      ]);
+                      setCopyStatus("Chart image copied to clipboard");
+                    } else {
+                      // Fallback: download
+                      const link = document.createElement("a");
+                      link.href = URL.createObjectURL(blob);
+                      link.download = `chart-${symbol}-${interval}.png`;
+                      link.click();
+                      URL.revokeObjectURL(link.href);
+                      setCopyStatus("Browser does not support image copy. PNG downloaded");
+                    }
+                  } catch (err) {
+                    // Fallback: download on error
+                    const link = document.createElement("a");
+                    link.href = URL.createObjectURL(blob);
+                    link.download = `chart-${symbol}-${interval}.png`;
+                    link.click();
+                    URL.revokeObjectURL(link.href);
+                    setCopyStatus("Unable to copy to clipboard. PNG downloaded");
+                  }
+                }, "image/png");
+              };
+              img.onerror = () => setCopyStatus("Unable to convert SVG to image");
+              img.src = dataUrl;
+            } catch (e: any) {
+              setCopyStatus(e?.message || "Unknown copy error");
+            }
+          }}
+          className="px-2 py-1 rounded bg-gray-800 text-gray-200 border border-gray-700 hover:bg-gray-700"
+          title="Copy chart image"
+        >
+          Copy chart
+        </button>
+        {copyStatus && <span className="text-gray-400">{copyStatus}</span>}
+      </div>
+      <svg ref={svgRef} width={width} height={height} className="min-w-[1000px]">
         {/* Background */}
         <rect x={0} y={0} width={width} height={height} fill="#0b0b0b" />
 
@@ -329,23 +426,72 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
         ) : null)}
 
         {/* Swing markers */}
-        {showSwing && swings.highs.slice(-20).map((i) => (
-          <circle key={`sh-${i}`} cx={xScale(i)} cy={yScalePrice(data[i].high)} r={3} fill="#F472B6" />
+        {showSwing && swings.filter(s => s.isHigh).slice(-20).map((s) => (
+          <circle key={`sh-${s.index}`} cx={xScale(s.index)} cy={yScalePrice(s.high)} r={3} fill="#F472B6" />
         ))}
-        {showSwing && swings.lows.slice(-20).map((i) => (
-          <circle key={`sl-${i}`} cx={xScale(i)} cy={yScalePrice(data[i].low)} r={3} fill="#60A5FA" />
+        {showSwing && swings.filter(s => s.isLow).slice(-20).map((s) => (
+          <circle key={`sl-${s.index}`} cx={xScale(s.index)} cy={yScalePrice(s.low)} r={3} fill="#60A5FA" />
         ))}
+
+        {/* Chart Patterns */}
+        {Object.values(chartPatterns).flat().map((pattern: any, idx: number) => {
+          if (!pattern || pattern.start >= swings.length || pattern.end >= swings.length) return null;
+          let showThis = false;
+          if (pattern.type.includes('Bull Flag') || pattern.type.includes('Bear Flag')) showThis = showBullBearFlags;
+          else if (pattern.type.includes('Triangle')) showThis = showTriangles;
+          else if (pattern.type.includes('Channel')) showThis = showChannels;
+          else if (pattern.type.includes('Double')) showThis = showDoubleTopsBottoms;
+          else if (pattern.type.includes('Triple')) showThis = showTripleTopsBottoms;
+          else if (pattern.type.includes('Rectangle')) showThis = showRectangles;
+          else if (pattern.type.includes('Head')) showThis = showHeadShoulders;
+          if (!showThis) return null;
+
+          const startIdx = pattern.start;
+          const endIdx = pattern.end;
+          let color = '#FFFFFF'; // default white
+          if (pattern.type.includes('Bull')) color = '#10B981'; // green
+          else if (pattern.type.includes('Bear')) color = '#EF4444'; // red
+          else if (pattern.type.includes('Triangle')) color = '#F59E0B'; // yellow
+          else if (pattern.type.includes('Channel')) color = '#8B5CF6'; // purple
+          else if (pattern.type.includes('Top') || pattern.type.includes('Bottom')) color = '#EC4899'; // pink
+          else if (pattern.type.includes('Rectangle')) color = '#06B6D4'; // cyan
+          else if (pattern.type.includes('Head')) color = '#84CC16'; // lime
+          // Draw lines connecting relevant swings
+          const relevantSwings = swings.slice(startIdx, endIdx + 1).filter(s => s.isHigh || s.isLow);
+          const points: [number, number][] = relevantSwings.map(s => [xScale(s.index), yScalePrice(s.isHigh ? s.high : s.low)]);
+          return (
+            <g key={`pattern-${idx}`}>
+              {points.map((p, i) => i > 0 ? (
+                <line key={`p-${i}`} x1={points[i-1][0]} y1={points[i-1][1]} x2={p[0]} y2={p[1]} stroke={color} strokeWidth={2} opacity={0.7} />
+              ) : null)}
+            </g>
+          );
+        })}
 
         {/* Legend PRICE */}
         <g>
           {/* Move legend to left side */}
-          <rect x={margin.left + 10} y={10} width={250} height={60} fill="#111827" stroke="#1F2937" />
+          <rect x={margin.left + 10} y={10} width={300} height={120} fill="#111827" stroke="#1F2937" />
           <circle cx={margin.left + 25} cy={25} r={4} fill="#3B82F6" />
           <text x={margin.left + 35} y={29} fill="#D1D5DB" fontSize={12}>EMA {emaFast}</text>
           <circle cx={margin.left + 85} cy={25} r={4} fill="#F59E0B" />
           <text x={margin.left + 95} y={29} fill="#D1D5DB" fontSize={12}>EMA {emaSlow}</text>
           <rect x={margin.left + 25} y={40} width={14} height={2} fill="#9CA3AF" />
           <text x={margin.left + 45} y={45} fill="#D1D5DB" fontSize={12}>BB({bbPeriod},{bbK})</text>
+          {/* Patterns legend */}
+          <text x={margin.left + 15} y={65} fill="#D1D5DB" fontSize={12} fontWeight="bold">Patterns:</text>
+          <line x1={margin.left + 25} y1={75} x2={margin.left + 45} y2={75} stroke="#10B981" strokeWidth={2} />
+          <text x={margin.left + 50} y={79} fill="#D1D5DB" fontSize={10}>Bull/Bear Flag</text>
+          <line x1={margin.left + 25} y1={90} x2={margin.left + 45} y2={90} stroke="#F59E0B" strokeWidth={2} />
+          <text x={margin.left + 50} y={94} fill="#D1D5DB" fontSize={10}>Triangle</text>
+          <line x1={margin.left + 25} y1={105} x2={margin.left + 45} y2={105} stroke="#8B5CF6" strokeWidth={2} />
+          <text x={margin.left + 50} y={109} fill="#D1D5DB" fontSize={10}>Channel</text>
+          <line x1={margin.left + 140} y1={75} x2={margin.left + 160} y2={75} stroke="#EC4899" strokeWidth={2} />
+          <text x={margin.left + 165} y={79} fill="#D1D5DB" fontSize={10}>Double/Top Bottom</text>
+          <line x1={margin.left + 140} y1={90} x2={margin.left + 160} y2={90} stroke="#06B6D4" strokeWidth={2} />
+          <text x={margin.left + 165} y={94} fill="#D1D5DB" fontSize={10}>Rectangle</text>
+          <line x1={margin.left + 140} y1={105} x2={margin.left + 160} y2={105} stroke="#84CC16" strokeWidth={2} />
+          <text x={margin.left + 165} y={109} fill="#D1D5DB" fontSize={10}>Head & Shoulders</text>
         </g>
 
         {/* RSI PANEL */}
