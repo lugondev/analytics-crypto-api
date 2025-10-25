@@ -3,6 +3,7 @@
 import {useEffect, useMemo, useState, useRef} from 'react'
 import TradingViewChart from './TradingViewChart'
 import KLineCharts from './KLineCharts'
+import TechnicalAnalysisDisplay from './TechnicalAnalysisDisplay'
 
 type OHLC = {time: number; open: number; high: number; low: number; close: number; volume: number}
 
@@ -128,7 +129,8 @@ function findSwings(ohlc: OHLC[], lookback = 3) {
 
 export default function ChartPanel({symbol, interval, limit = 300, indicators}: Props) {
 	const [data, setData] = useState<OHLC[]>([])
-	const [chartPatterns, setChartPatterns] = useState<any>({})
+	const [chartPatterns, setChartPatterns] = useState<Record<string, unknown>>({})
+	const [technicalData, setTechnicalData] = useState<Record<string, unknown> | null>(null)
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 
@@ -156,9 +158,11 @@ export default function ChartPanel({symbol, interval, limit = 300, indicators}: 
 				if (!aborted) {
 					setData(json?.ohlc || [])
 					setChartPatterns(json?.chartPatterns || {})
+					setTechnicalData(json)
 				}
-			} catch (e: any) {
-				if (!aborted) setError(e?.message || 'Fetch error')
+			} catch (e: unknown) {
+				const error = e as Error
+				if (!aborted) setError(error?.message || 'Fetch error')
 			} finally {
 				if (!aborted) setLoading(false)
 			}
@@ -288,12 +292,14 @@ export default function ChartPanel({symbol, interval, limit = 300, indicators}: 
 									img.onload = () => {
 										ctx.drawImage(img, 0, 0)
 										canvas.toBlob(async (blob) => {
-											if (blob && navigator.clipboard && (navigator.clipboard as any).write) {
+											if (blob && navigator.clipboard && 'write' in navigator.clipboard) {
 												try {
-													await (navigator.clipboard as any).write([new (window as any).ClipboardItem({'image/png': blob})])
+													const clipboardItem = new ClipboardItem({'image/png': blob})
+													await navigator.clipboard.write([clipboardItem])
 													setCopyStatus('Chart image copied to clipboard')
-												} catch (e: any) {
-													setCopyStatus(e?.message || 'Copy failed')
+												} catch (e: unknown) {
+													const error = e as Error
+													setCopyStatus(error?.message || 'Copy failed')
 												}
 											} else {
 												// Fallback: download
@@ -309,8 +315,9 @@ export default function ChartPanel({symbol, interval, limit = 300, indicators}: 
 										})
 									}
 									img.src = 'data:image/svg+xml;base64,' + btoa(svgString)
-								} catch (e: any) {
-									setCopyStatus(e?.message || 'Unknown copy error')
+								} catch (e: unknown) {
+									const error = e as Error
+									setCopyStatus(error?.message || 'Unknown copy error')
 								}
 							}}
 							className='px-2 py-1 rounded bg-gray-800 text-gray-200 border border-gray-700 hover:bg-gray-700'
@@ -397,8 +404,9 @@ export default function ChartPanel({symbol, interval, limit = 300, indicators}: 
 							{/* Chart Patterns */}
 							{Object.values(chartPatterns)
 								.flat()
-								.map((pattern: any, idx: number) => {
-									if (!pattern || pattern.start >= swings.length || pattern.end >= swings.length) return null
+								.map((patternData: unknown, idx: number) => {
+									const pattern = patternData as { type: string; start: number; end: number }
+									if (!pattern || typeof pattern.start !== 'number' || typeof pattern.end !== 'number' || pattern.start >= swings.length || pattern.end >= swings.length) return null
 									let showThis = false
 									if (pattern.type.includes('Bull Flag') || pattern.type.includes('Bear Flag')) showThis = indicators?.showBullBearFlags || false
 									else if (pattern.type.includes('Triangle')) showThis = indicators?.showTriangles || false
@@ -501,6 +509,9 @@ export default function ChartPanel({symbol, interval, limit = 300, indicators}: 
 					</svg>
 				</>
 			)}
+
+			{/* Technical Analysis Summary */}
+			{technicalData && <TechnicalAnalysisDisplay data={technicalData} symbol={symbol} />}
 		</div>
 	)
 }
