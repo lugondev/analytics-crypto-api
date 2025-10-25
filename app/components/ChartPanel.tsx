@@ -192,6 +192,20 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
   const { macdLine, signalLine, histogram } = useMemo(() => macd(closes, macdFast, macdSlow, macdSignal), [closes, macdFast, macdSlow, macdSignal]);
   const swings = useMemo(() => findSwings(data, 3), [data]);
 
+  // Improve MACD visibility: dynamic scaling based on max absolute value
+  const macdAbsMax = useMemo(() => {
+    let m = 0;
+    for (let i = 0; i < macdLine.length; i++) {
+      const ml = macdLine[i];
+      const sl = signalLine[i];
+      const hi = histogram[i];
+      if (ml != null && Math.abs(ml as number) > m) m = Math.abs(ml as number);
+      if (sl != null && Math.abs(sl as number) > m) m = Math.abs(sl as number);
+      if (hi != null && Math.abs(hi as number) > m) m = Math.abs(hi as number);
+    }
+    return m || 1;
+  }, [macdLine, signalLine, histogram]);
+
   // Chart dimensions (multi-panel)
   const width = 1000;
   const priceH = 320;
@@ -324,13 +338,14 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
 
         {/* Legend PRICE */}
         <g>
-          <rect x={width - 260} y={10} width={250} height={60} fill="#111827" stroke="#1F2937" />
-          <circle cx={width - 245} cy={25} r={4} fill="#3B82F6" />
-          <text x={width - 235} y={29} fill="#D1D5DB" fontSize={12}>EMA {emaFast}</text>
-          <circle cx={width - 185} cy={25} r={4} fill="#F59E0B" />
-          <text x={width - 175} y={29} fill="#D1D5DB" fontSize={12}>EMA {emaSlow}</text>
-          <rect x={width - 245} y={40} width={14} height={2} fill="#9CA3AF" />
-          <text x={width - 225} y={45} fill="#D1D5DB" fontSize={12}>BB({bbPeriod},{bbK})</text>
+          {/* Move legend to left side */}
+          <rect x={margin.left + 10} y={10} width={250} height={60} fill="#111827" stroke="#1F2937" />
+          <circle cx={margin.left + 25} cy={25} r={4} fill="#3B82F6" />
+          <text x={margin.left + 35} y={29} fill="#D1D5DB" fontSize={12}>EMA {emaFast}</text>
+          <circle cx={margin.left + 85} cy={25} r={4} fill="#F59E0B" />
+          <text x={margin.left + 95} y={29} fill="#D1D5DB" fontSize={12}>EMA {emaSlow}</text>
+          <rect x={margin.left + 25} y={40} width={14} height={2} fill="#9CA3AF" />
+          <text x={margin.left + 45} y={45} fill="#D1D5DB" fontSize={12}>BB({bbPeriod},{bbK})</text>
         </g>
 
         {/* RSI PANEL */}
@@ -354,24 +369,34 @@ export default function ChartPanel({ symbol, interval, limit = 300 }: Props) {
         <g transform={`translate(0, ${priceH + pad + (showRSI ? rsiH + pad : 0)})`}>
           <rect x={margin.left} y={0} width={innerW} height={macdH} fill="#0b0b0b" />
           {/* zero line */}
-          <line x1={margin.left} y1={macdH / 2} x2={width - margin.right} y2={macdH / 2} stroke="#1f2937" />
+          <line x1={margin.left} y1={macdH / 2} x2={width - margin.right} y2={macdH / 2} stroke="#374151" strokeWidth={1.5} />
           {/* lines */}
           {macdLine.map((v, i) => v != null && i > 0 && macdLine[i - 1] != null ? (
-            <line key={`macd-${i}`} x1={xScale(i - 1)} y1={(macdH / 2) - (macdLine[i - 1] as number) * 2} x2={xScale(i)} y2={(macdH / 2) - (v as number) * 2} stroke="#10B981" strokeWidth={1.2} />
+            <line key={`macd-${i}`} x1={xScale(i - 1)} y1={(macdH / 2) - ((macdLine[i - 1] as number) / macdAbsMax) * (macdH / 2 - 10)} x2={xScale(i)} y2={(macdH / 2) - ((v as number) / macdAbsMax) * (macdH / 2 - 10)} stroke="#10B981" strokeWidth={1.8} />
           ) : null)}
           {signalLine.map((v, i) => v != null && i > 0 && signalLine[i - 1] != null ? (
-            <line key={`signal-${i}`} x1={xScale(i - 1)} y1={(macdH / 2) - (signalLine[i - 1] as number) * 2} x2={xScale(i)} y2={(macdH / 2) - (v as number) * 2} stroke="#F59E0B" strokeWidth={1.2} />
+            <line key={`signal-${i}`} x1={xScale(i - 1)} y1={(macdH / 2) - ((signalLine[i - 1] as number) / macdAbsMax) * (macdH / 2 - 10)} x2={xScale(i)} y2={(macdH / 2) - ((v as number) / macdAbsMax) * (macdH / 2 - 10)} stroke="#F59E0B" strokeWidth={1.8} />
           ) : null)}
           {/* histogram */}
           {histogram.map((v, i) => {
             if (v == null) return null;
             const up = (v as number) >= 0;
-            const h = Math.max(1, Math.abs((v as number) * 2));
+            const h = Math.max(2, Math.abs(((v as number) / macdAbsMax) * (macdH / 2 - 10)));
             return (
-              <rect key={`hist-${i}`} x={xScale(i) - candleW / 2} y={(macdH / 2) - (up ? h : 0)} width={candleW} height={h} fill={up ? "#10B981" : "#EF4444"} opacity={0.6} />
+              <rect key={`hist-${i}`} x={xScale(i) - Math.max(2, candleW) / 2} y={(macdH / 2) - (up ? h : 0)} width={Math.max(2, candleW)} height={h} fill={up ? "#10B981" : "#EF4444"} opacity={0.7} />
             );
           })}
-          <text x={width - margin.right - 120} y={12} fill="#D1D5DB" fontSize={12}>MACD({macdFast},{macdSlow},{macdSignal})</text>
+
+          {/* MACD legend for clarity */}
+          <g>
+            <rect x={margin.left + 10} y={8} width={160} height={24} fill="#111827" stroke="#1F2937" />
+            <line x1={margin.left + 20} y1={20} x2={margin.left + 40} y2={20} stroke="#10B981" strokeWidth={2} />
+            <text x={margin.left + 45} y={24} fill="#D1D5DB" fontSize={12}>MACD</text>
+            <line x1={margin.left + 90} y1={20} x2={margin.left + 110} y2={20} stroke="#F59E0B" strokeWidth={2} />
+            <text x={margin.left + 115} y={24} fill="#D1D5DB" fontSize={12}>Signal</text>
+          </g>
+
+          <text x={width - margin.right - 160} y={12} fill="#D1D5DB" fontSize={12}>MACD({macdFast},{macdSlow},{macdSignal})</text>
         </g>
       </svg>
     </div>
