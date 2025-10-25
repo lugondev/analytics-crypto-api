@@ -405,7 +405,7 @@ export default function ChartPanel({symbol, interval, limit = 300, indicators}: 
 							{Object.values(chartPatterns)
 								.flat()
 								.map((patternData: unknown, idx: number) => {
-									const pattern = patternData as { type: string; start: number; end: number }
+									const pattern = patternData as {type: string; start: number; end: number}
 									if (!pattern || typeof pattern.start !== 'number' || typeof pattern.end !== 'number' || pattern.start >= swings.length || pattern.end >= swings.length) return null
 									let showThis = false
 									if (pattern.type.includes('Bull Flag') || pattern.type.includes('Bear Flag')) showThis = indicators?.showBullBearFlags || false
