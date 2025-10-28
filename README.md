@@ -1,6 +1,173 @@
-# Investment Decision Support Dashboard (Next.js)
+# Analytics Crypto API
 
-A server-rendered dashboard that aggregates crypto market data from Binance and CoinGecko to aid investment decisions. Built with Next.js 16, React 19, TypeScript, and Tailwind CSS.
+A comprehensive Next.js 15 application providing cryptocurrency analytics with real-time market data, technical analysis, and professional API documentation.
+
+## 🚀 Features
+
+### CoinMarketCap Integration
+- **Mobile-like API Access**: Authentic iOS app headers for better API access
+- **Global Market Data**: Market cap, Fear & Greed index, BTC dominance
+- **Cryptocurrency Listings**: Paginated listings with full market data
+- **Trending Coins**: Real-time trending cryptocurrency data
+- **Quote Data**: Detailed quotes for specific cryptocurrencies
+
+### Binance Market Data
+- **Funding Rates**: Real-time futures funding rate data
+- **Candlestick Data**: OHLCV data for technical analysis
+- **Order Book**: Market depth and liquidity data
+- **Volume Statistics**: Trading volume analysis
+- **Buy/Sell Pressure**: Market sentiment indicators
+
+### Technical Analysis
+- **Chart Analysis**: Technical indicators and pattern recognition
+- **Real-time Processing**: Live market data analysis
+
+### Professional Documentation
+- **OpenAPI/Swagger**: Interactive API documentation
+- **Type Safety**: Full TypeScript support with comprehensive interfaces
+- **Live Demo**: Working examples with real market data
+
+## 🛠️ Tech Stack
+
+- **Framework**: Next.js 15 with App Router
+- **Language**: TypeScript with strict type checking
+- **Styling**: Tailwind CSS
+- **Documentation**: Swagger UI with OpenAPI 3.0
+- **Package Manager**: pnpm
+- **Runtime**: React 19 Server Components
+
+## 📚 API Documentation
+
+Visit the following URLs when running the application:
+
+- **API Overview**: http://localhost:3001/api-index
+- **Interactive Documentation**: http://localhost:3001/api-docs
+- **Live Demo**: http://localhost:3001/coinmarketcap
+- **OpenAPI Spec**: http://localhost:3001/api/docs
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Node.js 18+ 
+- pnpm (recommended)
+
+### Installation
+
+```bash
+# Clone the repository
+git clone <repository-url>
+cd analytics-crypto-api
+
+# Install dependencies
+pnpm install
+
+# Start development server
+pnpm dev
+```
+
+The application will be available at `http://localhost:3000` (or next available port).
+
+## 📖 API Endpoints
+
+### CoinMarketCap APIs
+```
+GET /api/coinmarketcap/configs          # Global market configuration
+GET /api/coinmarketcap/listings         # Cryptocurrency listings  
+GET /api/coinmarketcap/trending         # Trending cryptocurrencies
+GET /api/coinmarketcap/quotes           # Specific coin quotes
+```
+
+### Binance APIs  
+```
+GET /api/binance/funding-rate           # Futures funding rates
+GET /api/binance/klines                 # Candlestick data
+GET /api/binance/orderbook              # Order book depth
+GET /api/binance/volume                 # Volume statistics
+GET /api/binance/buy-sell               # Buy/sell pressure
+```
+
+### Market Data APIs
+```
+GET /api/top-marketcap                  # Top 10 cryptocurrencies
+```
+
+### Technical Analysis APIs
+```
+POST /api/ta/analyze                    # Technical analysis
+```
+
+## 🔧 Configuration
+
+The application uses environment variables for configuration:
+
+```env
+NODE_ENV=development
+NEXT_PUBLIC_API_URL=http://localhost:3000
+```
+
+## 🎯 Key Features Implementation
+
+### Mobile-like Headers
+The CoinMarketCap service uses authentic iOS app headers to avoid rate limiting:
+
+```typescript
+// Authentic mobile headers
+'user-agent': 'CoinMarketCap/61 CFNetwork/1312 Darwin/21.0.0'
+'platform': 'iOS'
+'appversion': '5.1.0'
+// + randomized IPs and request IDs
+```
+
+### Type Safety
+All APIs include comprehensive TypeScript interfaces:
+
+```typescript
+interface CMCConfigsData {
+  metric: {
+    marketCap: number;
+    marketCapChangePercent: number;
+  };
+  fearGreed: {
+    score: number;
+    name: string;
+  };
+  // ... complete type definitions
+}
+```
+
+### Error Handling
+Robust error handling with proper HTTP status codes and user-friendly messages.
+
+## 📱 Live Demo
+
+The live demo showcases:
+- Real-time market data display
+- Interactive charts and statistics  
+- Mobile-responsive design
+- Professional UI components
+
+## 🔗 Navigation
+
+- **Dashboard** (`/`): Main analytics dashboard
+- **API Overview** (`/api-index`): Complete API endpoint listing
+- **CoinMarketCap Demo** (`/coinmarketcap`): Live market data demo
+- **API Documentation** (`/api-docs`): Interactive Swagger UI
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add some amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License.
+
+## ⚠️ Disclaimer
+
+This application is for educational and research purposes. Always respect API terms of service and rate limits when using external data sources.
 
 ## Features
 - Price chart with candlesticks and overlays:

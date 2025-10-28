@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     else if (window === '24h') { interval = '1h'; limit = 24; }
     else if (window === '1w') { interval = '1d'; limit = 7; }
 
-    const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+    const url = `https://api.binance.com/api/v3.3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
     const resp = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (!resp.ok) {
       const text = await resp.text();
@@ -29,7 +29,8 @@ export async function GET(request: Request) {
     const buyRatio = totalBase > 0 ? takerBuyBase / totalBase : 0;
     const sellRatio = totalBase > 0 ? takerSellBase / totalBase : 0;
 
-    return NextResponse.json({ symbol, window, interval, datapoints: klines.length,
+    return NextResponse.json({
+      symbol, window, interval, datapoints: klines.length,
       volumeBaseAssetTotal: totalBase,
       takerBuyBaseAsset: takerBuyBase,
       takerSellBaseAsset: takerSellBase,

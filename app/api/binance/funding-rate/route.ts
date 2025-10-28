@@ -2,7 +2,62 @@ import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-// Latest funding rate for a symbol from Binance Futures
+/**
+ * @swagger
+ * /api/binance/funding-rate:
+ *   get:
+ *     summary: Get Binance futures funding rate
+ *     description: Fetches the latest or historical funding rate data for a trading pair from Binance Futures
+ *     tags:
+ *       - Binance
+ *     parameters:
+ *       - name: symbol
+ *         in: query
+ *         description: Trading pair symbol
+ *         required: false
+ *         schema:
+ *           type: string
+ *           default: BTCUSDT
+ *           example: BTCUSDT
+ *       - name: limit
+ *         in: query
+ *         description: Number of funding rate records to return
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *           minimum: 1
+ *           maximum: 1000
+ *     responses:
+ *       200:
+ *         description: Successful response with funding rate data
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   symbol:
+ *                     type: string
+ *                     example: BTCUSDT
+ *                   fundingTime:
+ *                     type: integer
+ *                     description: Funding time as timestamp
+ *                     example: 1640995200000
+ *                   fundingRate:
+ *                     type: string
+ *                     description: Funding rate as string
+ *                     example: "0.00010000"
+ *                   markPrice:
+ *                     type: string
+ *                     description: Mark price as string
+ *                     example: "47000.12345678"
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
+ *       500:
+ *         $ref: '#/components/responses/InternalServerError'
+ */
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -17,7 +72,8 @@ export async function GET(request: Request) {
     }
     const data = await resp.json();
     return NextResponse.json(Array.isArray(data) ? data : [data]);
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Internal Error' }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Internal Error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

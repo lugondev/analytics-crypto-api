@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
 
 	try {
 		const response = await fetch(
-			`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+			`https://api.binance.com/api/v3.3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
 			{
 				headers: {
 					'Accept': 'application/json',

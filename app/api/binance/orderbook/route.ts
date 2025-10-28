@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const symbol = searchParams.get('symbol') || 'BTCUSDT';
     const limit = Number(searchParams.get('limit') || '50');
 
-    const url = `https://api.binance.com/api/v3/depth?symbol=${symbol}&limit=${limit}`;
+    const url = `https://api.binance.com/api/v3.3/depth?symbol=${symbol}&limit=${limit}`;
     const resp = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (!resp.ok) {
       const text = await resp.text();

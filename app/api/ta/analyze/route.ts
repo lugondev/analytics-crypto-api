@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const interval = searchParams.get('interval') || '1h';
     const limit = Number(searchParams.get('limit') || '300');
 
-    const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+    const url = `https://api.binance.com/api/v3.3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
     const resp = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (!resp.ok) {
       const text = await resp.text();
